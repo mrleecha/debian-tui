@@ -1,7 +1,7 @@
 # debian-tui
 
 基于 `debian:13-slim` 的 TUI 日常使用镜像，内置 **Herdr TUI**、Node.js 26、
-Dropbear SSH、`eza`/`bat`、`gh`、`ffmpeg` 等工具，以及系统级字体
+Dropbear SSH、`eza`/`bat`、`gh` 等工具，以及系统级字体
 **Helix Mono**（首选）和 **Maple Mono NF CN**（次选/CJK fallback）。
 
 镜像由 **GitHub Actions** 构建并发布到 GitHub Container Registry（GHCR），同时支持
@@ -15,17 +15,19 @@ ghcr.io/mrleecha/debian-tui:latest
 
 - Base：`debian:13-slim`（Debian 13 trixie，不含 systemd 包与 `systemctl`；
   base 自带的 `libsystemd0` 共享库和少量由 apt/dpkg 等安装的 unit 文件除外）
-- **Node.js 26**：官方 Linux 二进制（x64/arm64，`v26.15.1`，SHA256 校验）
-- 系统包：`bash`、`ca-certificates`、`curl`、`wget`、`gettext`、`ffmpeg`、`gh`、
+- **Node.js 26**：官方 Linux 二进制（x64/arm64，`v26.15.1`，SHA256 校验）；
+  `include/node/openssl/archs` 只保留当前目标架构（`linux-x86_64` / `linux-aarch64`）
+- 系统包：`bash`、`ca-certificates`、`curl`、`wget`、`gettext`、`gh`、
   `git`、`jq`、`net-tools`、`lsof`、`eza`、`bat`、`dropbear`、`procps`、
   `python3`、`ripgrep`、`supervisor`、`vim`；另外安装 `fontconfig`、`unzip`
-  用于安装系统字体（Debian 的 `bat` 二进制名为 `batcat`，已建立
-  `/usr/local/bin/bat` 软链）
+  用于安装系统字体，`libatomic1` 为 Node.js 运行所需（Debian 的 `bat` 二进制名为 `batcat`，已建立
+  `/usr/local/bin/bat` 软链）；不安装 `ffmpeg` 以减小镜像体积
   - 用 `dropbear` 替代 `openssh-server`，因为 Debian 13 的 `openssh-server`
     依赖 `systemd | systemd-standalone-sysusers | systemd-sysusers`，会间接拉入
     完整 systemd；`dropbear` 只依赖 libc/libtomcrypt/libtommath/zlib 等基础库
 - **Herdr TUI**：latest（SHA256 校验，x86_64/aarch64 静态二进制）
-- **系统字体**（安装到 `/usr/share/fonts/truetype/`，不在 `$HOME` 下）：
+- **系统字体**（安装到 `/usr/share/fonts/truetype/`，不在 `$HOME` 下，
+  每个字体仅保留 Regular、Bold、Italic、BoldItalic 四个字重）：
   - `Helix Mono`（首选 monospace 字体）
   - `Maple Mono NF CN`（次选/中文 fallback）
   - fontconfig 优先级写入 `/etc/fonts/conf.d/99-tui-fonts.conf`

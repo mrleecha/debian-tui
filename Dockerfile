@@ -29,7 +29,6 @@ RUN apt-get update \
        curl \
        wget \
        gettext \
-       ffmpeg \
        gh \
        git \
        jq \
@@ -45,6 +44,7 @@ RUN apt-get update \
        vim \
        fontconfig \
        unzip \
+       libatomic1 \
     && rm -rf /var/lib/apt/lists/* \
     && rm -f /etc/ssh/ssh_host_* \
     && ln -sf /usr/bin/batcat /usr/local/bin/bat
@@ -52,8 +52,8 @@ RUN apt-get update \
 # Node.js 26 official Linux binaries (x86_64 / arm64), checksum-verified.
 RUN set -eu; \
     case "${TARGETARCH}" in \
-      amd64) node_arch=x64 ;; \
-      arm64) node_arch=arm64 ;; \
+      amd64) node_arch=x64; openssl_arch=linux-x86_64 ;; \
+      arm64) node_arch=arm64; openssl_arch=linux-aarch64 ;; \
       *) echo "unsupported architecture: ${TARGETARCH}" >&2; exit 1 ;; \
     esac; \
     node_file="node-v${NODE_VERSION}-linux-${node_arch}.tar.gz"; \
@@ -62,6 +62,10 @@ RUN set -eu; \
     curl -fsSL --retry 3 "https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt" -o SHASUMS256.txt; \
     grep "  ${node_file}$" SHASUMS256.txt | sha256sum -c -; \
     tar -xzf "${node_file}" -C /usr/local --strip-components=1 --no-same-owner; \
+    for d in /usr/local/include/node/openssl/archs/*; do \
+      [ -d "$d" ] || continue; \
+      [ "${d##*/}" = "${openssl_arch}" ] || rm -rf "$d"; \
+    done; \
     rm -f "${node_file}" SHASUMS256.txt; \
     node --version; \
     npm --version
@@ -101,8 +105,18 @@ RUN set -eu; \
     unzip -q /tmp/helix-mono.zip -d /tmp/helix-mono; \
     unzip -q /tmp/maple-mono.zip -d /tmp/maple-mono; \
     install -d /usr/share/fonts/truetype/helix-mono /usr/share/fonts/truetype/maple-mono-nf-cn; \
-    install -m 0644 /tmp/helix-mono/HelixMono/ttf/*.ttf /usr/share/fonts/truetype/helix-mono/; \
-    install -m 0644 /tmp/maple-mono/*.ttf /usr/share/fonts/truetype/maple-mono-nf-cn/; \
+    install -m 0644 \
+      /tmp/helix-mono/HelixMono/ttf/HelixMono-Regular.ttf \
+      /tmp/helix-mono/HelixMono/ttf/HelixMono-Bold.ttf \
+      /tmp/helix-mono/HelixMono/ttf/HelixMono-Italic.ttf \
+      /tmp/helix-mono/HelixMono/ttf/HelixMono-BoldItalic.ttf \
+      /usr/share/fonts/truetype/helix-mono/; \
+    install -m 0644 \
+      /tmp/maple-mono/MapleMono-NF-CN-Regular.ttf \
+      /tmp/maple-mono/MapleMono-NF-CN-Bold.ttf \
+      /tmp/maple-mono/MapleMono-NF-CN-Italic.ttf \
+      /tmp/maple-mono/MapleMono-NF-CN-BoldItalic.ttf \
+      /usr/share/fonts/truetype/maple-mono-nf-cn/; \
     install -m 0644 /tmp/helix-mono/HelixMono/OFL.txt /usr/share/doc/fonts-helix-mono-OFL.txt; \
     install -m 0644 /tmp/maple-mono/LICENSE.txt /usr/share/doc/fonts-maple-mono-nf-cn-LICENSE.txt; \
     fc-cache -f >/dev/null; \
