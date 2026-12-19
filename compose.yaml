@@ -1,0 +1,16 @@
+services:
+  debian-tui:
+    image: ghcr.io/mrleecha/debian-tui:latest
+    container_name: debian-tui
+    restart: unless-stopped
+    # Keep supervisord as PID 1 (do not let Compose inject an init process).
+    init: false
+    environment:
+      SSH_AUTHORIZED_KEYS: ${SSH_AUTHORIZED_KEYS:-}
+    ports:
+      - "${SSH_PORT:-2222}:22"
+    volumes:
+      # Workspace: bind mount a host directory to /workspace.
+      - ${TUI_WORKSPACE:-/srv/debian-tui/workspace}:/workspace
+      # Home: bind mount a host directory to /root (persisted, editable on host).
+      - ${TUI_HOME:-/srv/debian-tui/root}:/root

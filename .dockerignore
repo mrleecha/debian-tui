@@ -1,0 +1,7 @@
+.git
+.github
+.dockerignore
+README.md
+compose.yaml
+.env
+.env.*
