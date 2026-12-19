@@ -1,6 +1,3 @@
-# Change this single value to update both sshd's port and the host mapping.
-x-ssh-port: &ssh-port 2222
-
 services:
   debian-tui:
     image: ghcr.io/mrleecha/debian-tui:latest
@@ -9,11 +6,12 @@ services:
     # Keep supervisord as PID 1 (init: true would inject docker-init as PID 1).
     init: false
     environment:
-      SSH_PORT: *ssh-port
+      # Container sshd listens on this port (passed to sshd via -p).
+      SSH_PORT: 2222
     ports:
-      - target: *ssh-port
-        published: *ssh-port
-        protocol: tcp
+      # Host port mapping is independent of SSH_PORT.
+      # Keep the container side (2222) in sync if you change SSH_PORT.
+      - "2222:2222"
     volumes:
       # Host directories bind-mounted to /workspace and /root.
       - /srv/debian-tui/workspace:/workspace

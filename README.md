@@ -40,7 +40,7 @@ ghcr.io/mrleecha/debian-tui:latest
   - 交互式 SSH 登录默认进入 `/workspace`，不停留在 `$HOME`
 - **sshd**（仅公钥登录）：
   - 监听端口由 `SSH_PORT` 环境变量决定（镜像默认 `22`；compose 中设为 `2222`），
-    在容器启动时写入 `sshd_config` 的 `Port`
+    entrypoint 校验后由 supervisord 以 `sshd -p` 传入（覆盖 `sshd_config` 的默认 `Port 22`）
   - `PermitRootLogin prohibit-password`、`PasswordAuthentication no`
   - `PermitEmptyPasswords no`、`KbdInteractiveAuthentication no`
   - `AuthenticationMethods publickey`、`AllowUsers root`
@@ -94,8 +94,9 @@ sudo chown root:root /srv/debian-tui/root/.ssh/authorized_keys
 ssh -p 2222 root@<host>
 ```
 
-compose.yaml 中通过 `x-ssh-port: &ssh-port 2222` 只定义一次端口，同时作用于
-`environment.SSH_PORT`（容器内 sshd 端口）和 `ports`（宿主机映射）。
+compose.yaml 中 `environment.SSH_PORT` 只控制容器内 sshd 端口，
+`ports` 是独立的宿主机端口映射（默认 `2222:2222`）；如果修改 `SSH_PORT`，
+需要自行把 `ports` 的容器侧端口同步改成相同值。
 不需要 `.env` 文件；宿主机目录直接写在 compose.yaml 里
 （默认 `/srv/debian-tui/workspace` 与 `/srv/debian-tui/root`），按需修改即可。
 `init: false` 是为了防止 Compose 注入 `docker-init` 成为 PID 1，确保

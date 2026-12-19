@@ -1,4 +1,4 @@
-# Updated at container start from the SSH_PORT environment variable.
+# Default port; overridden at runtime via sshd -p from SSH_PORT.
 Port 22
 
 HostKey /root/.ssh/ssh_host_ed25519_key

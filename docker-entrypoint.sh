@@ -48,7 +48,7 @@ fi
 # Remove stale Herdr sockets left over from a previous container run.
 rm -f "$home"/.config/herdr/*.sock 2>/dev/null || true
 
-# sshd listens on SSH_PORT (default 22), not a hardcoded port.
+# sshd listens on SSH_PORT (default 22), passed to sshd -p by supervisord.
 case "$ssh_port" in
   ''|*[!0-9]*)
     echo "debian-tui-entrypoint: invalid SSH_PORT: $ssh_port" >&2
@@ -59,10 +59,10 @@ if [ "$ssh_port" -lt 1 ] || [ "$ssh_port" -gt 65535 ]; then
   echo "debian-tui-entrypoint: SSH_PORT out of range: $ssh_port" >&2
   exit 1
 fi
-sed -i "s/^Port .*/Port ${ssh_port}/" /etc/ssh/sshd_config
+export SSH_PORT="$ssh_port"
 
 # sshd privilege separation directory and config sanity check.
 install -d -m 0755 /run/sshd
-/usr/sbin/sshd -t -f /etc/ssh/sshd_config
+/usr/sbin/sshd -t -f /etc/ssh/sshd_config -p "$ssh_port"
 
 exec "$@"
