@@ -7,7 +7,6 @@ on:
     paths:
       - Dockerfile
       - docker-entrypoint.sh
-      - sshd_config
       - supervisord.conf
       - fonts.conf
       - vimrc.local

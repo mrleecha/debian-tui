@@ -6,7 +6,7 @@ services:
     # Keep supervisord as PID 1 (init: true would inject docker-init as PID 1).
     init: false
     environment:
-      # Container sshd listens on this port (passed to sshd via -p).
+      # Container dropbear listens on this port (passed via dropbear -p).
       SSH_PORT: 2222
     ports:
       # Host port mapping is independent of SSH_PORT.

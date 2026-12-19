@@ -4,7 +4,7 @@ set -eu
 home="${HOME:-/root}"
 seed_dir=/opt/home-seed
 ssh_dir="$home/.ssh"
-host_key="$ssh_dir/ssh_host_ed25519_key"
+host_key="$ssh_dir/dropbear_ed25519_host_key"
 auth_keys="$ssh_dir/authorized_keys"
 ssh_port="${SSH_PORT:-22}"
 
@@ -24,13 +24,13 @@ if [ -d "$seed_dir" ]; then
   cp -a -n "$seed_dir"/. "$home"/
 fi
 
-# SSH host key lives in $HOME/.ssh so it persists on the host.
+# Dropbear host key lives in $HOME/.ssh so it persists on the host.
 install -d -m 0700 "$ssh_dir"
 chown -R root:root "$ssh_dir"
 chmod 0700 "$ssh_dir"
 
 if [ ! -s "$host_key" ]; then
-  ssh-keygen -q -t ed25519 -N '' -C "debian-tui" -f "$host_key"
+  dropbearkey -t ed25519 -f "$host_key" >/dev/null
 fi
 chmod 0600 "$host_key"
 chown root:root "$host_key"
@@ -48,7 +48,7 @@ fi
 # Remove stale Herdr sockets left over from a previous container run.
 rm -f "$home"/.config/herdr/*.sock 2>/dev/null || true
 
-# sshd listens on SSH_PORT (default 22), passed to sshd -p by supervisord.
+# Dropbear listens on SSH_PORT (default 22), passed to dropbear -p by supervisord.
 case "$ssh_port" in
   ''|*[!0-9]*)
     echo "debian-tui-entrypoint: invalid SSH_PORT: $ssh_port" >&2
@@ -60,9 +60,5 @@ if [ "$ssh_port" -lt 1 ] || [ "$ssh_port" -gt 65535 ]; then
   exit 1
 fi
 export SSH_PORT="$ssh_port"
-
-# sshd privilege separation directory and config sanity check.
-install -d -m 0755 /run/sshd
-/usr/sbin/sshd -t -f /etc/ssh/sshd_config -p "$ssh_port"
 
 exec "$@"

@@ -3,7 +3,7 @@
 # debian-tui (published as ghcr.io/mrleecha/debian-tui)
 #
 # Base: Debian 13 (trixie) slim + Node.js 26.
-# Runtime: supervisord as PID 1 manages sshd; root public-key SSH login;
+# Runtime: supervisord as PID 1 manages dropbear; root public-key SSH login;
 # Herdr TUI, eza/bat, Helix Mono + Maple Mono NF CN system fonts.
 #
 # CI builds multi-arch (linux/amd64 + linux/arm64) images on GitHub Actions and
@@ -37,7 +37,7 @@ RUN apt-get update \
        lsof \
        eza \
        bat \
-       openssh-server \
+       dropbear \
        procps \
        python3 \
        ripgrep \
@@ -110,7 +110,6 @@ RUN set -eu; \
 
 COPY --chmod=0644 fonts.conf /etc/fonts/conf.d/99-tui-fonts.conf
 COPY --chmod=0644 vimrc.local /etc/vim/vimrc.local
-COPY --chmod=0644 sshd_config /etc/ssh/sshd_config
 COPY --chmod=0644 supervisord.conf /etc/supervisord.conf
 COPY --chmod=0755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
@@ -186,6 +185,10 @@ RUN set -eu; \
     eza --version >/dev/null; \
     bat --version >/dev/null; \
     vim --version >/dev/null; \
+    test -x /usr/sbin/dropbear; \
+    test -x /usr/bin/dropbearkey; \
+    ! dpkg -s systemd >/dev/null 2>&1; \
+    test ! -e /usr/bin/systemctl; \
     fc-match monospace | grep -qi 'Helix Mono'; \
     fc-list | grep -qi 'Maple Mono NF CN'
 
