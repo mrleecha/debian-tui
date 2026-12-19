@@ -6,6 +6,7 @@ seed_dir=/opt/home-seed
 ssh_dir="$home/.ssh"
 host_key="$ssh_dir/ssh_host_ed25519_key"
 auth_keys="$ssh_dir/authorized_keys"
+ssh_port="${SSH_PORT:-22}"
 
 if [ ! -d "$home" ]; then
   echo "debian-tui-entrypoint: $home does not exist" >&2
@@ -23,7 +24,7 @@ if [ -d "$seed_dir" ]; then
   cp -a -n "$seed_dir"/. "$home"/
 fi
 
-# SSH host key and authorized keys live in $HOME/.ssh so they persist on the host.
+# SSH host key lives in $HOME/.ssh so it persists on the host.
 install -d -m 0700 "$ssh_dir"
 chown -R root:root "$ssh_dir"
 chmod 0700 "$ssh_dir"
@@ -38,15 +39,7 @@ if [ -e "$host_key.pub" ]; then
   chown root:root "$host_key.pub"
 fi
 
-# Seed authorized_keys from SSH_AUTHORIZED_KEYS when it is absent/empty.
-# An existing non-empty file from the host is kept untouched.
-if [ ! -s "$auth_keys" ]; then
-  if [ -n "${SSH_AUTHORIZED_KEYS:-}" ]; then
-    printf '%s\n' "$SSH_AUTHORIZED_KEYS" > "$auth_keys"
-  else
-    echo "debian-tui-entrypoint: warning: no $auth_keys and SSH_AUTHORIZED_KEYS is empty; SSH login will be unavailable" >&2
-  fi
-fi
+# authorized_keys is managed manually on the host; only fix permissions if present.
 if [ -e "$auth_keys" ]; then
   chmod 0600 "$auth_keys"
   chown root:root "$auth_keys"
@@ -55,7 +48,21 @@ fi
 # Remove stale Herdr sockets left over from a previous container run.
 rm -f "$home"/.config/herdr/*.sock 2>/dev/null || true
 
-# sshd privilege separation directory.
+# sshd listens on SSH_PORT (default 22), not a hardcoded port.
+case "$ssh_port" in
+  ''|*[!0-9]*)
+    echo "debian-tui-entrypoint: invalid SSH_PORT: $ssh_port" >&2
+    exit 1
+    ;;
+esac
+if [ "$ssh_port" -lt 1 ] || [ "$ssh_port" -gt 65535 ]; then
+  echo "debian-tui-entrypoint: SSH_PORT out of range: $ssh_port" >&2
+  exit 1
+fi
+sed -i "s/^Port .*/Port ${ssh_port}/" /etc/ssh/sshd_config
+
+# sshd privilege separation directory and config sanity check.
 install -d -m 0755 /run/sshd
+/usr/sbin/sshd -t -f /etc/ssh/sshd_config
 
 exec "$@"

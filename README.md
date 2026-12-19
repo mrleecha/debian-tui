@@ -13,7 +13,7 @@ ghcr.io/mrleecha/debian-tui:latest
 
 ## 镜像内容
 
-- Base：`debian:13-slim`（Debian 13 trixie）
+- Base：`debian:13-slim`（Debian 13 trixie，不含 systemd）
 - **Node.js 26**：官方 Linux 二进制（x64/arm64，`v26.15.1`，SHA256 校验）
 - 系统包：`bash`、`ca-certificates`、`curl`、`wget`、`gettext`、`ffmpeg`、`gh`、
   `git`、`jq`、`net-tools`、`lsof`、`eza`、`bat`、`openssh-server`、`procps`、
@@ -39,12 +39,16 @@ ghcr.io/mrleecha/debian-tui:latest
     ```
   - 交互式 SSH 登录默认进入 `/workspace`，不停留在 `$HOME`
 - **sshd**（仅公钥登录）：
+  - 监听端口由 `SSH_PORT` 环境变量决定（镜像默认 `22`；compose 中设为 `2222`），
+    在容器启动时写入 `sshd_config` 的 `Port`
   - `PermitRootLogin prohibit-password`、`PasswordAuthentication no`
   - `PermitEmptyPasswords no`、`KbdInteractiveAuthentication no`
   - `AuthenticationMethods publickey`、`AllowUsers root`
   - 不允许 tty console 登录（容器内不启动 getty，sshd 不使用 PAM）；
-    SSH 会话保留 PTY 以支持 vim/herdr 等 TUI
-  - 主机密钥与 `authorized_keys` 位于 `/root/.ssh/`（随 `/root` bind mount 持久化）
+    SSH 会话保留 PTY 以支持 vim/herdr 等 TUI；此限制不影响
+    `docker exec container_name sh`（`docker exec` 不经过 sshd/PAM）
+  - 主机密钥与 `authorized_keys` 位于 `/root/.ssh/`（随 `/root` bind mount 持久化）；
+    `authorized_keys` 不通过环境变量初始化，首次启动后由用户自行添加
 - **supervisord** 作为 **PID 1**，管理 sshd（`sshd -D -e`）
 - **/workspace**：声明为 volume，并由 compose bind mount 映射宿主机目录
 - **/root**：bind mount 宿主机目录，首次为空时由容器写入初始内容；
@@ -55,7 +59,7 @@ ghcr.io/mrleecha/debian-tui:latest
 ```text
 debian-tui 容器（root）
   ├─ supervisord (PID 1)
-  │    └─ sshd :22（仅 root 公钥登录，PTY 可用）
+  │    └─ sshd :${SSH_PORT}（仅 root 公钥登录，PTY 可用）
   ├─ /workspace   ← bind mount 宿主机目录（SSH 登录默认 cwd）
   └─ /root        ← bind mount 宿主机目录（.bashrc/.profile/.vimrc/.ssh/...）
 ```
@@ -68,33 +72,41 @@ debian-tui 容器（root）
 sudo mkdir -p /srv/debian-tui/root /srv/debian-tui/workspace
 ```
 
-配置环境变量：
-
-```bash
-cp .env.example .env
-$EDITOR .env
-```
-
-至少设置 `SSH_AUTHORIZED_KEYS`，例如：
-
-```dotenv
-SSH_AUTHORIZED_KEYS="ssh-ed25519 AAAA... your-key-comment"
-SSH_PORT=22222
-```
-
-启动并登录：
+启动容器：
 
 ```bash
 docker compose up -d
+```
+
+首次启动后，容器会生成 `/srv/debian-tui/root/.ssh/ssh_host_ed25519_key`。
+此时把你的 SSH 公钥加入宿主机上的 `authorized_keys`：
+
+```bash
+sudo install -d -m 700 /srv/debian-tui/root/.ssh
+cat ~/.ssh/id_ed25519.pub | sudo tee -a /srv/debian-tui/root/.ssh/authorized_keys >/dev/null
+sudo chmod 600 /srv/debian-tui/root/.ssh/authorized_keys
+sudo chown root:root /srv/debian-tui/root/.ssh/authorized_keys
+```
+
+登录：
+
+```bash
 ssh -p 2222 root@<host>
 ```
 
-或者不经过 compose：
+compose.yaml 中通过 `x-ssh-port: &ssh-port 2222` 只定义一次端口，同时作用于
+`environment.SSH_PORT`（容器内 sshd 端口）和 `ports`（宿主机映射）。
+不需要 `.env` 文件；宿主机目录直接写在 compose.yaml 里
+（默认 `/srv/debian-tui/workspace` 与 `/srv/debian-tui/root`），按需修改即可。
+`init: false` 是为了防止 Compose 注入 `docker-init` 成为 PID 1，确保
+supervisord 仍是 PID 1（Compose 默认即为 false，这里显式写出）。
+
+或者不经过 compose（注意 `SSH_PORT` 与容器端口映射保持一致）：
 
 ```bash
 docker run -d --name debian-tui --restart unless-stopped \
-  -p 2222:22 \
-  -e SSH_AUTHORIZED_KEYS="ssh-ed25519 AAAA... your-key-comment" \
+  -p 2222:2222 \
+  -e SSH_PORT=2222 \
   -v /srv/debian-tui/workspace:/workspace \
   -v /srv/debian-tui/root:/root \
   ghcr.io/mrleecha/debian-tui:latest
@@ -104,20 +116,19 @@ docker run -d --name debian-tui --restart unless-stopped \
 
 - 宿主机 `/root` 对应目录为空时，entrypoint 会把镜像内的种子文件
   （`.bashrc`、`.profile`、`.bash_logout`、`.vimrc`）复制进去，并生成
-  `~/.ssh/ssh_host_ed25519_key`（及 `.pub`）。若设置了 `SSH_AUTHORIZED_KEYS`，
-  还会生成 `~/.ssh/authorized_keys`。
+  `~/.ssh/ssh_host_ed25519_key`（及 `.pub`）。
 - 再次启动时不会覆盖宿主机目录中已有文件（`cp -n` 语义），直接使用宿主机内容。
   因此可以在宿主机上直接编辑 `/root` 目录里的配置，重启容器后仍然生效。
-- `SSH_AUTHORIZED_KEYS` 只在 `~/.ssh/authorized_keys` 不存在或为空时写入；
-  一旦已有非空 `authorized_keys`，以宿主机文件为准（可将其删除后重启以重新生成）。
+- `SSH_AUTHORIZED_KEYS` 环境变量已取消；`authorized_keys` 完全由用户在宿主机管理。
+  entrypoint 只会在该文件已存在时修正权限（`0600`）和属主（`root:root`）。
 - 为了让 sshd 的 `StrictModes` 通过，entrypoint 会把 `/root` 与 `/root/.ssh`
   保持为 root 所有、且组/其他用户不可写；宿主机上编辑这些文件需要使用 `sudo`。
 - `/root/.config/herdr` 等状态也会随 `/root` 持久化到宿主机。
 
 ### Workspace
 
-- 容器内 `/workspace` 为工作区，compose 通过 bind mount 将 `${TUI_WORKSPACE}`
-  映射到 `/workspace`。
+- 容器内 `/workspace` 为工作区，compose 通过 bind mount 将
+  `/srv/debian-tui/workspace` 映射到 `/workspace`。
 - 交互式 SSH 登录后 shell 默认位于 `/workspace`；`docker exec` 的默认工作目录
   也是 `/workspace`。
 

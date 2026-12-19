@@ -18,7 +18,8 @@ ARG TARGETARCH
 
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
-    HOME=/root
+    HOME=/root \
+    SSH_PORT=22
 
 # Requested packages plus fontconfig/unzip (needed for system fonts).
 RUN apt-get update \
